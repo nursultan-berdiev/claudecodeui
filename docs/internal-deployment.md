@@ -17,6 +17,10 @@ docker compose --env-file .env.docker up -d
 curl -fsS http://127.0.0.1:3001/health
 ```
 
+Snap-packaged Docker cannot start processes under `no-new-privileges`. On such
+a host add `-f compose.yaml -f compose.snap-docker.yaml` to every Compose
+command, see [Codex sandbox](#codex-sandbox).
+
 The initial port bind is loopback only. Open `http://127.0.0.1:3001` locally and
 create the initial administrator before allowing other clients to reach the
 service. In Settings → Users, that administrator creates staff accounts and can
@@ -160,9 +164,15 @@ Codex as image input). Auto has no sandbox and was not affected.
 
 The cost is a larger kernel surface: processes in the container may create
 unprivileged user namespaces, which the default profile forbids.
-`no-new-privileges` stays on. A deployment that overrides `security_opt` (for
-example with `!reset` in a `compose.override.yaml`) must keep the seccomp entry,
-or Codex Plan is back to reading no files.
+`no-new-privileges` stays on. A deployment that overrides `security_opt` must
+keep the seccomp entry, or Codex Plan fails closed again (`Plan is unavailable:
+Codex's sandbox cannot start in this container`). crmtest ran into exactly
+that: snap-packaged Docker needs `no-new-privileges` off, and its untracked
+`compose.override.yaml` cleared the whole list with `security_opt: !reset []`,
+so every Codex command in Plan failed with `bwrap: No permissions to create a
+new namespace`. Use the tracked `compose.snap-docker.yaml` instead: it drops
+`no-new-privileges` and keeps the profile (`!override`, Compose 2.24.4 or
+later).
 
 Codex's built-in `read-only` sandbox forbids writes even to `/tmp`, so the
 `.doc`/`.xls` recipe (a converted copy in a temporary folder) cannot run there.
@@ -304,7 +314,11 @@ Host requirements for the seccomp profile:
 - Docker Compose resolves `seccomp=./docker/...` against the project folder and
   inlines the JSON; checked with Compose 2.21.
 - Snap-packaged Docker (crmtest) confines the daemon with its own AppArmor
-  profile; check the profile there before relying on it.
+  profile. Run the smoke check below after every deploy there:
+  `bwrap: No permissions to create a new namespace` means the seccomp entry is
+  missing; a `Permission denied` from bubblewrap's `mount` or `pivot_root`
+  means AppArmor blocks it, and Plan stays unavailable until an administrator
+  decides how to allow it. Auto has no sandbox and works either way.
 
 Smoke check after a deploy (no output other than the host name means the
 sandbox works; `bwrap: No permissions to create a new namespace` means the

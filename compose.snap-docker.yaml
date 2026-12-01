@@ -1,0 +1,14 @@
+# Snap-packaged Docker cannot start a process under no-new-privileges
+# ("exec /sbin/docker-init: operation not permitted"). On such hosts start the
+# stack with this file on top of compose.yaml:
+#
+#   docker compose -f compose.yaml -f compose.snap-docker.yaml --env-file .env.docker up -d
+#
+# It replaces security_opt as a whole, so it repeats the seccomp profile. Without
+# that entry Codex's sandbox cannot create a user namespace and every command in
+# Plan fails with "bwrap: No permissions to create a new namespace".
+# `!override` needs Docker Compose 2.24.4 or later. See docs/internal-deployment.md.
+services:
+  cloudcli:
+    security_opt: !override
+      - seccomp=./docker/seccomp-codex-sandbox.json
