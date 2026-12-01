@@ -19,7 +19,9 @@ curl -fsS http://127.0.0.1:3001/health
 
 Snap-packaged Docker cannot start processes under `no-new-privileges`. On such
 a host add `-f compose.yaml -f compose.snap-docker.yaml` to every Compose
-command, see [Codex sandbox](#codex-sandbox).
+command, see [Codex sandbox](#codex-sandbox). Explicit `-f` files also stop
+Compose from loading `compose.override.yaml` on its own, so move anything an
+old override did into the command line or remove it.
 
 The initial port bind is loopback only. Open `http://127.0.0.1:3001` locally and
 create the initial administrator before allowing other clients to reach the
@@ -164,7 +166,7 @@ Codex as image input). Auto has no sandbox and was not affected.
 
 The cost is a larger kernel surface: processes in the container may create
 unprivileged user namespaces, which the default profile forbids.
-`no-new-privileges` stays on. A deployment that overrides `security_opt` must
+`compose.yaml` keeps `no-new-privileges` on. A deployment that overrides `security_opt` must
 keep the seccomp entry, or Codex Plan fails closed again (`Plan is unavailable:
 Codex's sandbox cannot start in this container`). crmtest ran into exactly
 that: snap-packaged Docker needs `no-new-privileges` off, and its untracked
@@ -172,7 +174,9 @@ that: snap-packaged Docker needs `no-new-privileges` off, and its untracked
 so every Codex command in Plan failed with `bwrap: No permissions to create a
 new namespace`. Use the tracked `compose.snap-docker.yaml` instead: it drops
 `no-new-privileges` and keeps the profile (`!override`, Compose 2.24.4 or
-later).
+later). Dropping `no-new-privileges` is a deliberate exception for
+snap-packaged Docker only; the seccomp profile does not replace it, nor
+AppArmor.
 
 Codex's built-in `read-only` sandbox forbids writes even to `/tmp`, so the
 `.doc`/`.xls` recipe (a converted copy in a temporary folder) cannot run there.
@@ -312,7 +316,9 @@ Host requirements for the seccomp profile:
   process (with its environment) is not visible, since the sandbox has its own
   PID namespace.
 - Docker Compose resolves `seccomp=./docker/...` against the project folder and
-  inlines the JSON; checked with Compose 2.21.
+  inlines the JSON; checked with Compose 2.21 for the plain `compose.yaml`.
+  `compose.snap-docker.yaml` uses `!override` and needs Compose 2.24.4 or
+  later.
 - Snap-packaged Docker (crmtest) confines the daemon with its own AppArmor
   profile. Run the smoke check below after every deploy there:
   `bwrap: No permissions to create a new namespace` means the seccomp entry is
